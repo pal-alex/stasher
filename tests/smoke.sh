@@ -12,6 +12,10 @@ fi
 : "${STASHER_ISOLATED:?Run tests/smoke.sh without arguments}"
 export XDG_DATA_HOME="$XDG_RUNTIME_DIR/data" XDG_CONFIG_HOME="$XDG_RUNTIME_DIR/config" XDG_CACHE_HOME="$XDG_RUNTIME_DIR/cache"
 export GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 XDG_SESSION_TYPE=x11 GTK_A11Y=none GSK_RENDERER=cairo
+# Mint-Y styles every label inside a selected row, including the preview.
+if [ -f /usr/share/themes/Mint-Y/gtk-4.0/gtk.css ]; then
+    export GTK_THEME=${GTK_THEME:-Mint-Y}
+fi
 metacity --no-composite >"$XDG_RUNTIME_DIR/wm.log" 2>&1 &
 wm=$!
 sleep .5

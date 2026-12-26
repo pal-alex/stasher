@@ -80,6 +80,25 @@ def popup():
     return None
 
 
+def assert_preview_text():
+    for window in root.query_tree().children:
+        attrs = window.get_attributes()
+        if attrs.map_state != X.IsViewable or not attrs.override_redirect:
+            continue
+        if window.get_wm_name() == "Stasher":
+            # Sample only the middle of the two text lines, away from borders and shadows.
+            bounds = window.get_geometry()
+            x = bounds.x + bounds.width // 2 - 60
+            y = bounds.y + bounds.height // 2 - 16
+            sample = Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(), x, y, 120, 32)
+            pixels = sample.get_pixels()
+            step = sample.get_n_channels()
+            brightness = [sum(pixels[i:i + 3]) // 3 for i in range(0, len(pixels), step)]
+            assert max(brightness) - min(brightness) > 80, "Preview text blends into the background"
+            return
+    raise AssertionError("Preview did not open")
+
+
 def count(where="1"):
     return db.execute("SELECT COUNT(*) FROM history WHERE " + where).fetchone()[0]
 
@@ -93,13 +112,22 @@ win.show_all()
 win.present()
 pump(0.4)
 board = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-for value in ["match1 — Привет", "match2", "unrelated"]:
+for value in ["match1 — Привет", "match2", "First line of preview text\nSecond line of preview text"]:
     board.set_text(value, -1)
     pump(0.25)
 assert count() == 3
 command("toggle")
 assert popup()
 start = root.translate_coords(popup(), 0, 0)
+press("space")
+assert_preview_text()
+press("Escape")
+xtest.fake_input(connection, X.MotionNotify, x=start.x + 60, y=start.y + 70)
+connection.sync()
+pump(0.7)
+assert_preview_text()
+press("Escape")
+print("Visible preview text on Space and hover OK")
 drag(start.x + 130, start.y + 22, -140, -80)
 moved = root.translate_coords(popup(), 0, 0)
 assert moved.x < start.x - 60 and moved.y < start.y - 30, (start, moved)

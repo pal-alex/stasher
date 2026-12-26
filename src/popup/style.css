@@ -34,6 +34,8 @@ window.stasher {
   background: shade(@theme_selected_bg_color,0.81);
   color: white;
 }
+/* The preview has its own background even when anchored to a selected row. */
+.stasher .results popover label { color: @theme_text_color; }
 .stasher row:selected .subtle, .stasher row:selected .kind { opacity: 0.95; }
 .stasher .results button {
   min-height: 24px; min-width: 24px;
