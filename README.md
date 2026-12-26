@@ -85,7 +85,9 @@ The desktop test runs under Xvfb with a private D-Bus session and a temporary da
 
 Development, Full verification and merges use `verification.json`. Run the same checks locally with `bash .midva/scripts/check`. The `--release` option also builds and smoke-tests the optimized binary.
 
-To try a merged change on the runner’s Cinnamon desktop, open **Run process → Install locally**. It checks a snapshot of local `main` and stops before installation if the checks fail or `main` moves. It replaces the installed binary, restarts Stasher and verifies the running executable. History, shortcuts, autostart settings and version numbers stay intact. If startup fails, fix the problem and run the process again.
+In the task chat, choose **Run process → Install locally**. If the task is already in local `main`, Midva installs the current base. Otherwise it runs **Merge tree to base** with AI repair for conflicts. This step pushes the integrated changes to `origin/main`. A failed merge stops the installation.
+
+The installer checks that exact commit and stops if the checks fail or `main` moves. It updates Stasher on the runner’s Cinnamon desktop, restarts it and verifies the running executable. History, shortcuts, autostart settings and version numbers stay intact. If startup fails, fix the problem and run the process again.
 
 To publish, merge the intended task into `main` first. In the task chat, open **Run process** and confirm **Publish patch**, **Publish minor** or **Publish major**. The release includes all commits on the runner’s local `main`. Unmerged task changes stay out of the release.
 
