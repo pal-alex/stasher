@@ -23,6 +23,9 @@ fi
 systemd-run --user --collect --description="Stasher clipboard history" "$bin" daemon
 for _ in {1..100}; do
     if pid=$(dbus GetConnectionUnixProcessID 2>/dev/null) && [[ /proc/${pid#u }/exe -ef $bin ]]; then
+        # GTK claims the name before startup opens the history and display.
+        sleep 1
+        [[ $(dbus GetConnectionUnixProcessID) == "$pid" ]] || break
         "$bin" version
         exit 0
     fi
