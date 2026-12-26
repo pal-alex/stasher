@@ -18,5 +18,10 @@ sleep .5
 "$STASHER_BIN" daemon &
 daemon=$!
 trap 'kill "$daemon" "$wm" 2>/dev/null || true' EXIT
-sleep .8
+for i in {1..150}; do
+    kill -0 "$daemon"
+    if [ -s "$XDG_DATA_HOME/stasher/history.db" ]; then break; fi
+    sleep 0.1
+done
+test -s "$XDG_DATA_HOME/stasher/history.db"
 /usr/bin/python3 tests/smoke.py
