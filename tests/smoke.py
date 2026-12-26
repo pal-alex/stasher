@@ -7,7 +7,7 @@ from pathlib import Path
 
 import gi
 from Xlib import X, XK, display
-from Xlib.ext import xtest
+from Xlib.ext import xfixes, xtest
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -52,6 +52,25 @@ def click(x, y):
     pump(0.3)
 
 
+def cursor_at(x, y):
+    xtest.fake_input(connection, X.MotionNotify, x=x, y=y)
+    connection.sync()
+    pump()
+    return tuple(xfixes.get_cursor_image(connection, root).cursor_image)
+
+
+def drag(x, y, dx, dy):
+    xtest.fake_input(connection, X.MotionNotify, x=x, y=y)
+    xtest.fake_input(connection, X.ButtonPress, 1)
+    for step in range(1, 7):
+        connection.sync()
+        pump(0.045)
+        xtest.fake_input(connection, X.MotionNotify, x=x + dx * step // 6, y=y + dy * step // 6)
+    xtest.fake_input(connection, X.ButtonRelease, 1)
+    connection.sync()
+    pump(0.3)
+
+
 def popup():
     windows = root.get_full_property(connection.intern_atom("_NET_CLIENT_LIST"), X.AnyPropertyType)
     for xid in windows.value:
@@ -80,8 +99,20 @@ for value in ["match1 — Привет", "match2", "unrelated"]:
 assert count() == 3
 command("toggle")
 assert popup()
+start = root.translate_coords(popup(), 0, 0)
+drag(start.x + 130, start.y + 22, -140, -80)
+moved = root.translate_coords(popup(), 0, 0)
+assert moved.x < start.x - 60 and moved.y < start.y - 30, (start, moved)
 for letter in "match":
     press(letter)
+# A nonempty query must still support dragging to select its text.
+drag(moved.x + 45, moved.y + 23, 80, 0)
+after_selection = root.translate_coords(popup(), 0, 0)
+assert (after_selection.x, after_selection.y) == (moved.x, moved.y)
+drag(moved.x + 165, moved.y + popup().get_geometry().height - 15, 120, 70)
+end = root.translate_coords(popup(), 0, 0)
+assert end.x > moved.x + 60 and end.y > moved.y + 30, (moved, end)
+print("Dragging by the search bar and footer OK")
 press("Down")
 press("Alt_L", "9")
 assert popup() and not entry.get_text(), "Missing shortcut must not paste the selection"
@@ -127,6 +158,10 @@ assert count() == count("pinned") == 1
 command("show")
 entry.set_text("")
 pos = root.translate_coords(popup(), 0, 0)
+xfixes.query_version(connection)
+handle_cursor = cursor_at(pos.x + 60, pos.y + 20)
+row_cursor = cursor_at(pos.x + 60, pos.y + 70)
+assert handle_cursor != row_cursor, "Rows must have a different cursor from drag handles"
 click(pos.x + 60, pos.y + 70)
 assert not popup() and entry.get_text() == "match1 — Привет", entry.get_text()
 command("show")

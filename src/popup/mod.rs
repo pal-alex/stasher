@@ -53,7 +53,9 @@ impl Popup {
         let body = gtk::Box::new(Orientation::Vertical, 0);
         let header = gtk::Box::new(Orientation::Horizontal, 10);
         header.add_css_class("search");
-        header.append(&gtk::Image::from_icon_name("edit-find-symbolic"));
+        header.append(&drag_handle(&gtk::Image::from_icon_name(
+            "edit-find-symbolic",
+        )));
         let search = gtk::Text::builder()
             .hexpand(true)
             .placeholder_text("Search clipboard")
@@ -61,15 +63,25 @@ impl Popup {
         header.append(&search);
         let count = gtk::Label::new(None);
         count.add_css_class("subtle");
-        header.append(&count);
-        body.append(&header);
+        header.append(&drag_handle(&count));
+        // Keep the drag gesture out of text selection once a query is present.
+        let top = gtk::Overlay::new();
+        top.set_child(Some(&header));
+        let empty_handle = gtk::WindowHandle::new();
+        empty_handle.set_cursor_from_name(Some("grab"));
+        top.add_overlay(&empty_handle);
+        body.append(&top);
         let results = Results::new(count, handle.clone());
         body.append(&results.viewport);
-        body.append(&footer());
+        body.append(&drag_handle(&footer()));
         window.set_child(Some(&body));
 
         let list = results.clone();
-        search.connect_changed(move |field| list.filter(&field.text()));
+        search.connect_changed(move |field| {
+            let query = field.text();
+            empty_handle.set_visible(query.is_empty());
+            list.filter(&query);
+        });
         keyboard::install(&window, results.clone(), handle.clone());
         let dismiss = handle.clone();
         window.connect_close_request(move |_| {
@@ -148,6 +160,12 @@ impl Popup {
     pub fn refresh(&self, entries: Vec<Entry>) {
         self.results.replace(entries, &self.search.text());
     }
+}
+
+fn drag_handle(bar: &impl IsA<gtk::Widget>) -> gtk::WindowHandle {
+    let handle = gtk::WindowHandle::builder().child(bar).build();
+    handle.set_cursor_from_name(Some("grab"));
+    handle
 }
 
 fn footer() -> gtk::Box {

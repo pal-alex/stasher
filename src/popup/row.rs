@@ -4,6 +4,7 @@ use gtk::{gdk, prelude::*, Align, Image, Label, ListBoxRow, Orientation};
 
 pub(super) fn build(entry: &Entry, handle: &Handler) -> (ListBoxRow, Label, String) {
     let row = ListBoxRow::builder().focusable(false).build();
+    row.set_cursor_from_name(Some("pointer"));
     let line = gtk::Box::new(Orientation::Horizontal, 10);
     let (icon, text) = match &entry.clip {
         Clip::Text(text) => (text_icon(text.trim()), text.clone()),

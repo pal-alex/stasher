@@ -22,6 +22,8 @@ The installer checks Cinnamon's configured bindings and leaves an existing Super
 
 ## Keyboard and mouse
 
+If Stasher covers the input field, drag the empty search bar or the bottom shortcut strip to move it. When a search is in progress, drag the magnifying glass, the item count or the bottom strip. The next time you open Stasher it appears near the pointer again.
+
 | Input | Action |
 | --- | --- |
 | Type | Search visible history, including pins |
@@ -36,7 +38,7 @@ The installer checks Cinnamon's configured bindings and leaves an existing Super
 | Esc | Close the preview, then the menu |
 | Click outside | Dismiss the menu and pass the click through |
 
-Hover over a row to reveal pin and delete buttons. The tray also offers **Pause capture**, **Clear recent history** and **Quit**.
+Hover over a row to see a pointing hand and reveal pin and delete buttons. The tray also offers **Pause capture**, **Clear recent history** and **Quit**.
 
 ## Privacy and data
 
