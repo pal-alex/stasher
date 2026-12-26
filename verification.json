@@ -1,0 +1,5 @@
+{
+  "schema_version": 3,
+  "check_command": ["bash", ".midva/scripts/check"],
+  "merge_check_command": ["bash", ".midva/scripts/check"]
+}

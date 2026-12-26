@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() { echo "$*" >&2; exit 1; }
+[[ ${MIDVA_JOB_TRIGGER:-manual} == manual ]] || fail "Releases must be started manually."
+: "${STASHER_REPO:?}" "${MIDVA_JOB_REVISION:?}" "${RELEASE_BUMP:?}"
+cd "$STASHER_REPO"
+exec 9>"$(git rev-parse --git-common-dir)/stasher-publish.lock"
+flock -n 9 || fail "A release is in progress."
+
+check_base() {
+    [[ $(git symbolic-ref --short HEAD) == main ]] || fail "Check out main first."
+    [[ $(git rev-parse HEAD) == "$MIDVA_JOB_REVISION" ]] || fail "main moved. Start a fresh release."
+    local changes
+    changes=$(git status --porcelain) || fail "Could not read the main checkout."
+    [[ -z $changes ]] || fail "The main checkout must be clean."
+    local expected=${STASHER_ORIGIN:-git@github.com:pal-alex/stasher.git}
+    [[ $(git remote get-url origin) == "$expected" && $(git remote get-url --push --all origin) == "$expected" ]] ||
+        fail "Unexpected push target for origin."
+}
+
+check_base
+# The job runs from a git archive. Build the pinned commit in a private worktree.
+temp=$(mktemp -d)
+tree="$temp/release"
+git worktree add --detach "$tree" "$MIDVA_JOB_REVISION"
+trap 'git worktree remove --force "$tree"; rmdir "$temp"' EXIT
+version=$(cd "$tree" && python3 .midva/scripts/bump.py "$RELEASE_BUMP")
+tag="v$version"
+if git show-ref --verify --quiet "refs/tags/$tag"; then fail "$tag already exists."; fi
+remote=$(git ls-remote origin refs/heads/main "refs/tags/$tag")
+[[ "$remote" != *"refs/tags/$tag"* ]] || fail "$tag exists on origin."
+read -r base ref <<< "$remote"
+[[ $ref == refs/heads/main ]] || fail "origin/main is missing."
+git merge-base --is-ancestor "$base" "$MIDVA_JOB_REVISION" ||
+    fail "Integrate origin/main before publishing."
+
+git -C "$tree" commit -m "Release $tag" -- Cargo.toml Cargo.lock
+commit=$(git -C "$tree" rev-parse HEAD)
+(cd "$tree" && bash .midva/scripts/check --release)
+changes=$(git -C "$tree" status --porcelain)
+[[ -z $changes ]] || fail "Checks changed the release tree."
+check_base
+# A concurrent change to origin/main or an existing tag must reject the entire push.
+# Prepare the annotated tag without leaving a local release on a rejected push.
+tag_object=$(git mktag <<TAG
+object $commit
+type commit
+tag $tag
+tagger $(git var GIT_COMMITTER_IDENT)
+
+Stasher $version
+TAG
+)
+git push --atomic origin "$commit:refs/heads/main" "$tag_object:refs/tags/$tag"
+echo "Published $tag at $commit. Updating the local checkout."
+git update-ref "refs/tags/$tag" "$tag_object" ""
+check_base
+git merge --ff-only "$commit"

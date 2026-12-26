@@ -81,6 +81,14 @@ tests/smoke.sh
 
 The desktop test runs under Xvfb with a private D-Bus session and a temporary database. It uses synthetic clipboard entries and an independent GTK 3 paste target.
 
+## Midva
+
+Development, Full verification and merges use `verification.json`. Run the same checks locally with `bash .midva/scripts/check`. The `--release` option also builds and smoke-tests the optimized binary.
+
+To publish, merge the intended task into `main` first. In the task chat, open **Run process** and confirm **Publish patch**, **Publish minor** or **Publish major**. The release includes all commits on the runner’s local `main`. Unmerged task changes stay out of the release.
+
+Each action runs `.midva/scripts/publish` from `main` with `RELEASE_BUMP` set to `patch`, `minor` or `major`. The runner needs a clean checkout at `STASHER_REPO`, a Rust installation under `STASHER_DEV_HOME` and Git access to `origin`. The script checks the new version in a temporary worktree, then pushes the commit and annotated `vX.Y.Z` tag together. GitHub release pages and binaries are managed separately.
+
 ## Credits
 
 Stasher started from [Cliccy v0.4.8](https://github.com/tranhuuhuy297/cliccy/tree/v0.4.8) by tranhuuhuy297. The compact keyboard-driven menu takes inspiration from [Maccy](https://maccy.app/). Stasher is independently maintained under the [MIT license](LICENSE).
