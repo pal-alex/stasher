@@ -1,0 +1,52 @@
+window.stasher {
+  color: @theme_text_color;
+  background: @theme_base_color;
+  border: 1px solid alpha(@theme_text_color, 0.18);
+  border-radius: 9px;
+  font-size: 14px;
+}
+.stasher .search {
+  padding: 11px 15px;
+  border-bottom: 1px solid alpha(@theme_text_color, 0.13);
+}
+.stasher .search image, .stasher .kind { opacity: 0.78; }
+.stasher .search text {
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  min-height: 24px;
+  caret-color: @theme_selected_bg_color;
+  box-shadow: none;
+  border: none;
+}
+.stasher .search text placeholder { color: alpha(@theme_text_color,0.64); }
+.stasher .subtle { opacity: 0.72; font-size: 12px; }
+.stasher .results { background: transparent; padding: 5px; }
+.stasher .results row {
+  padding: 0 10px;
+  min-height: 34px;
+  margin: 0;
+  border-radius: 5px;
+  outline: none;
+}
+.stasher .results row:hover { background: alpha(@theme_text_color,0.07); }
+.stasher .results row:selected {
+  background: shade(@theme_selected_bg_color,0.81);
+  color: white;
+}
+.stasher row:selected .subtle, .stasher row:selected .kind { opacity: 0.95; }
+.stasher .results button {
+  min-height: 24px; min-width: 24px;
+  padding: 0; border: 0; box-shadow: none;
+  background: transparent; color: inherit;
+}
+.stasher .results button:hover { background: alpha(@theme_text_color,0.14); }
+.stasher .results row:selected button:hover { background: alpha(white,0.19); }
+.stasher .results separator { margin: 4px 9px; background: alpha(@theme_text_color,0.14); }
+.stasher .empty { margin: 48px 0; opacity: 0.7; }
+.stasher .footer {
+  padding: 9px 15px;
+  border-top: 1px solid alpha(@theme_text_color,0.13);
+  font-size: 12px;
+  color: alpha(@theme_text_color,0.74);
+}

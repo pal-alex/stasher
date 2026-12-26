@@ -1,0 +1,152 @@
+use super::Display;
+use gtk::glib;
+use std::time::Duration;
+use x11rb::{
+    connection::Connection,
+    protocol::{xproto::*, xtest},
+};
+
+/// Never send keys to a different window if the user has switched away.
+#[derive(Clone, Copy)]
+pub struct PasteTarget {
+    window: u32,
+    terminal: bool,
+}
+
+impl PasteTarget {
+    pub fn current() -> Option<Self> {
+        if std::env::var("XDG_SESSION_TYPE").is_ok_and(|session| session == "wayland") {
+            return None;
+        }
+        let display = Display::open()?;
+        let window = active(&display)?;
+        let class = display
+            .conn
+            .get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
+            .ok()?
+            .reply()
+            .ok()?
+            .value;
+        let name = String::from_utf8_lossy(&class).to_lowercase();
+        let terminal = name.split('\0').any(is_terminal);
+        Some(Self { window, terminal })
+    }
+
+    pub fn paste_after_hide(self) {
+        let Some(display) = Display::open() else {
+            return;
+        };
+        let mut attempts = 0;
+        glib::timeout_add_local(Duration::from_millis(25), move || {
+            attempts += 1;
+            if active(&display) == Some(self.window) && modifiers_released(&display) {
+                if send_keys(&display, self.terminal).is_none() {
+                    eprintln!("Automatic paste unavailable. The item is on the clipboard.");
+                }
+                return glib::ControlFlow::Break;
+            }
+            glib::ControlFlow::from(attempts < 16)
+        });
+    }
+}
+
+fn active(display: &Display) -> Option<u32> {
+    let reply = display
+        .conn
+        .get_property(
+            false,
+            display.root,
+            display.atom(b"_NET_ACTIVE_WINDOW")?,
+            AtomEnum::WINDOW,
+            0,
+            1,
+        )
+        .ok()?
+        .reply()
+        .ok()?;
+    let id = reply.value32()?.next()?;
+    (id != 0).then_some(id)
+}
+
+fn modifiers_released(display: &Display) -> bool {
+    let Ok(request) = display.conn.query_pointer(display.root) else {
+        return false;
+    };
+    request.reply().is_ok_and(|pointer| {
+        !pointer.mask.intersects(
+            KeyButMask::CONTROL | KeyButMask::SHIFT | KeyButMask::MOD1 | KeyButMask::MOD4,
+        )
+    })
+}
+
+fn send_keys(display: &Display, terminal: bool) -> Option<()> {
+    let conn = &display.conn;
+    let setup = conn.setup();
+    let mapping = conn
+        .get_keyboard_mapping(setup.min_keycode, setup.max_keycode - setup.min_keycode + 1)
+        .ok()?
+        .reply()
+        .ok()?;
+    let code = |keysym| {
+        mapping
+            .keysyms
+            .chunks(mapping.keysyms_per_keycode as usize)
+            .position(|group| group.contains(&keysym))
+            .map(|i| setup.min_keycode + i as u8)
+    };
+    let mut keys = vec![code(0xffe3)?]; // Control_L
+    if terminal {
+        keys.push(code(0xffe1)?);
+    } // Shift_L
+    keys.push(code(b'v' as u32)?);
+    for &key in &keys {
+        xtest::fake_input(conn, KEY_PRESS_EVENT, key, 0, 0, 0, 0, 0).ok()?;
+    }
+    for &key in keys.iter().rev() {
+        xtest::fake_input(conn, KEY_RELEASE_EVENT, key, 0, 0, 0, 0, 0).ok()?;
+    }
+    // Wait for X11 to process the synthetic input before closing this connection.
+    conn.get_input_focus().ok()?.reply().ok().map(|_| ())
+}
+
+fn is_terminal(class: &str) -> bool {
+    const TERMINALS: &[&str] = &[
+        "terminal",
+        "termius",
+        "konsole",
+        "xterm",
+        "alacritty",
+        "kitty",
+        "terminator",
+        "tilix",
+        "urxvt",
+        "rxvt",
+        "wezterm",
+        "org.wezfurlong.wezterm",
+        "foot",
+        "hyper",
+        "guake",
+        "yakuake",
+        "ptyxis",
+        "blackbox",
+        "contour",
+        "rio",
+    ];
+    class.ends_with("-terminal")
+        || class.starts_with("gnome-terminal")
+        || TERMINALS.contains(&class)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_terminal;
+
+    #[test]
+    fn terminal_shortcuts_do_not_match_unrelated_window_names() {
+        assert!(is_terminal("gnome-terminal-server"));
+        assert!(is_terminal("xfce4-terminal"));
+        assert!(is_terminal("kitty"));
+        assert!(!is_terminal("chromium-browser"));
+        assert!(!is_terminal("terminal-settings"));
+    }
+}
