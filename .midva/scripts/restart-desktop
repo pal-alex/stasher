@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ $HOME == "$1" && -n ${DISPLAY:-} ]] || { echo "No matching desktop session." >&2; exit 1; }
+bin="$HOME/.local/bin/stasher"
+app=io.github.pal_alex.Stasher
+
+dbus() {
+    busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus "$1" s "$app"
+}
+
+owner=$(dbus NameHasOwner)
+./install.py
+if [[ $owner == "b true" ]]; then
+    "$bin" quit
+    for _ in {1..100}; do
+        [[ $(dbus NameHasOwner) == "b false" ]] && break
+        sleep 0.1
+    done
+    [[ $(dbus NameHasOwner) == "b false" ]] || { echo "Stasher did not stop." >&2; exit 1; }
+fi
+
+systemd-run --user --collect --description="Stasher clipboard history" "$bin" daemon
+for _ in {1..100}; do
+    if pid=$(dbus GetConnectionUnixProcessID 2>/dev/null) && [[ /proc/${pid#u }/exe -ef $bin ]]; then
+        "$bin" version
+        exit 0
+    fi
+    sleep 0.1
+done
+echo "The installed Stasher did not start." >&2
+exit 1

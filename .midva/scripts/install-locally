@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ ${MIDVA_JOB_TRIGGER:-manual} == manual ]] || { echo "Manual installation only." >&2; exit 1; }
+: "${STASHER_DEV_HOME:?}" "${STASHER_REPO:?}" "${MIDVA_JOB_REVISION:?}"
+# Jobs run from a pinned archive and start with a temporary HOME.
+cache="$STASHER_DEV_HOME/.cache/stasher"
+mkdir -p "$cache"
+exec 9>"$cache/install.lock"
+flock -n 9 || { echo "Another installation is running." >&2; exit 1; }
+
+require_current_main() {
+    [[ $(git -C "$STASHER_REPO" rev-parse refs/heads/main) == "$MIDVA_JOB_REVISION" ]] ||
+        { echo "main moved. Start a new installation." >&2; exit 1; }
+}
+
+require_current_main
+echo "Checking Stasher at $MIDVA_JOB_REVISION"
+mkdir -p "$cache/target"
+ln -sT "$cache/target" target
+trap 'unlink target' EXIT
+bash .midva/scripts/check --release
+require_current_main
+
+# Let the desktop manager supply the login environment and own the new daemon.
+export XDG_RUNTIME_DIR="/run/user/$UID"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+systemd-run --user --pipe --wait --collect --working-directory="$PWD" \
+    /bin/bash .midva/scripts/restart-desktop "$STASHER_DEV_HOME"
+echo "Installed Stasher at $MIDVA_JOB_REVISION"
