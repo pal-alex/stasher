@@ -77,9 +77,22 @@ impl Popup {
             glib::Propagation::Stop
         });
         window.connect_is_active_notify(move |window| {
-            if window.is_visible() && !window.is_active() {
-                handle(Action::Dismiss);
+            if !window.is_visible() || window.is_active() {
+                return;
             }
+            // Cinnamon briefly takes focus while handling Super+V. Give the
+            // shortcut time to toggle the menu. Outside clicks use XInput
+            // directly and do not wait for this fallback.
+            let window = window.downgrade();
+            let dismiss = handle.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(180), move || {
+                if window
+                    .upgrade()
+                    .is_some_and(|w| w.is_visible() && !w.is_active())
+                {
+                    dismiss(Action::Dismiss);
+                }
+            });
         });
         Self {
             window,
