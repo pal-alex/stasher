@@ -21,6 +21,12 @@ window.stasher {
 }
 .stasher .search text placeholder { color: alpha(@theme_text_color,0.64); }
 .stasher .subtle { opacity: 0.72; font-size: 12px; }
+.stasher .line-count {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: alpha(currentColor,0.10);
+}
 .stasher .results { background: transparent; padding: 5px; }
 .stasher .results row {
   padding: 0 10px;

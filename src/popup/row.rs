@@ -19,11 +19,7 @@ pub(super) fn build(entry: &Entry, handle: &Handler) -> (ListBoxRow, Label, Stri
         icon.add_css_class("kind");
     }
     line.append(&icon);
-    let title: String = text
-        .chars()
-        .take(180)
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
+    let (title, lines) = summarize(&text);
     let label = Label::builder()
         .label(title.trim())
         .xalign(0.)
@@ -32,6 +28,12 @@ pub(super) fn build(entry: &Entry, handle: &Handler) -> (ListBoxRow, Label, Stri
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build();
     line.append(&label);
+    if lines > 1 {
+        let count = Label::new(Some(&format!("{lines} lines")));
+        count.set_valign(Align::Center);
+        count.add_css_class("line-count");
+        line.append(&count);
+    }
     let number = Label::new(None);
     number.add_css_class("subtle");
     let right = gtk::Stack::new();
@@ -76,6 +78,20 @@ pub(super) fn build(entry: &Entry, handle: &Handler) -> (ListBoxRow, Label, Stri
     row.add_controller(motion);
     row.set_child(Some(&line));
     (row, number, text)
+}
+
+fn summarize(text: &str) -> (String, usize) {
+    let mut title = String::new();
+    let mut chars = text.chars().take(180).peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' if chars.peek() == Some(&'\n') => continue,
+            '\n' => title.push_str(" ↵ "),
+            c if c.is_control() => title.push(' '),
+            c => title.push(c),
+        }
+    }
+    (title, text.split('\n').count())
 }
 
 fn text_icon(text: &str) -> Image {
@@ -125,5 +141,22 @@ fn age(timestamp: i64) -> String {
         60..=3599 => format!("{}m", seconds / 60),
         3600..=86399 => format!("{}h", seconds / 3600),
         _ => format!("{}d", seconds / 86400),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::summarize;
+
+    #[test]
+    fn marks_line_breaks_and_counts_blank_lines() {
+        assert_eq!(summarize("one\ttwo"), ("one two".into(), 1));
+        assert_eq!(summarize("один\r\nдва\n"), ("один ↵ два ↵ ".into(), 3));
+    }
+
+    #[test]
+    fn counts_lines_beyond_the_visible_title() {
+        let first = "я".repeat(180);
+        assert_eq!(summarize(&format!("{first}\nsecond")), (first, 2));
     }
 }

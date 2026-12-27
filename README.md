@@ -38,6 +38,8 @@ If Stasher covers the input field, drag the empty search bar or the bottom short
 | Esc | Close the preview, then the menu |
 | Click outside | Dismiss the menu and pass the click through |
 
+The list marks line breaks with **↵** and shows the total line count for multiline entries. The preview and pasted text keep the original line breaks.
+
 Hover over a row to see a pointing hand and reveal pin and delete buttons. After about half a second, Stasher previews images, multiline text and single lines of 36 characters or more. Press **Space** to preview any selected entry.
 
 The menu stays open even if you leave it idle or another window takes focus.
