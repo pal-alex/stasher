@@ -18,7 +18,7 @@ For a per-user installation, run `./install.py`. This adds the application to yo
 
 The installer checks Cinnamon's configured bindings and leaves an existing Super+V assignment in place. To choose another combination, open **System Settings → Keyboard → Shortcuts → Custom Shortcuts** and set the command to the absolute path of `~/.local/bin/stasher` followed by ` toggle`. Stasher uses its own history, separate from Cliccy.
 
-**X11 is the target for 1.0.** Automatic paste uses XTest and checks that the original window regained focus. It uses Ctrl+Shift+V for recognized terminals and Ctrl+V elsewhere. If the shortcut is unsuitable, use Ctrl+Enter and paste manually. Native Wayland sessions can restrict background capture and placement. Automatic paste is disabled there.
+**X11 is the target for 1.0.** Automatic paste uses XTest and checks that the original window regained focus. In GNOME Terminal, Stasher follows the configured paste shortcut for Ctrl+V or Ctrl+Shift+V. If paste is disabled or assigned to another shortcut, Stasher leaves the item on the clipboard for manual paste. It uses Ctrl+Shift+V for other recognized terminals and Ctrl+V elsewhere. Use Ctrl+Enter to copy without pasting. Native Wayland sessions can restrict background capture and placement. Automatic paste is disabled there.
 
 ## Keyboard and mouse
 

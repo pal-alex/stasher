@@ -1,5 +1,9 @@
 use super::Display;
-use gtk::glib;
+use gtk::{
+    gdk::{Key, ModifierType},
+    gio, glib,
+    prelude::SettingsExt,
+};
 use std::time::Duration;
 use x11rb::{
     connection::Connection,
@@ -10,7 +14,13 @@ use x11rb::{
 #[derive(Clone, Copy)]
 pub struct PasteTarget {
     window: u32,
-    terminal: bool,
+    shortcut: Shortcut,
+}
+
+#[derive(Clone, Copy)]
+enum Shortcut {
+    CtrlV,
+    CtrlShiftV,
 }
 
 impl PasteTarget {
@@ -28,8 +38,14 @@ impl PasteTarget {
             .ok()?
             .value;
         let name = String::from_utf8_lossy(&class).to_lowercase();
-        let terminal = name.split('\0').any(is_terminal);
-        Some(Self { window, terminal })
+        let shortcut = if name.split('\0').any(is_gnome_terminal) {
+            gnome_terminal_shortcut()?
+        } else if name.split('\0').any(is_other_terminal) {
+            Shortcut::CtrlShiftV
+        } else {
+            Shortcut::CtrlV
+        };
+        Some(Self { window, shortcut })
     }
 
     pub fn paste_after_hide(self) {
@@ -40,7 +56,7 @@ impl PasteTarget {
         glib::timeout_add_local(Duration::from_millis(25), move || {
             attempts += 1;
             if active(&display) == Some(self.window) && modifiers_released(&display) {
-                if send_keys(&display, self.terminal).is_none() {
+                if send_keys(&display, self.shortcut).is_none() {
                     eprintln!("Automatic paste unavailable. The item is on the clipboard.");
                 }
                 return glib::ControlFlow::Break;
@@ -79,7 +95,7 @@ fn modifiers_released(display: &Display) -> bool {
     })
 }
 
-fn send_keys(display: &Display, terminal: bool) -> Option<()> {
+fn send_keys(display: &Display, shortcut: Shortcut) -> Option<()> {
     let conn = &display.conn;
     let setup = conn.setup();
     let mapping = conn
@@ -95,9 +111,9 @@ fn send_keys(display: &Display, terminal: bool) -> Option<()> {
             .map(|i| setup.min_keycode + i as u8)
     };
     let mut keys = vec![code(0xffe3)?]; // Control_L
-    if terminal {
-        keys.push(code(0xffe1)?);
-    } // Shift_L
+    if matches!(shortcut, Shortcut::CtrlShiftV) {
+        keys.push(code(0xffe1)?); // Shift_L
+    }
     keys.push(code(b'v' as u32)?);
     for &key in &keys {
         xtest::fake_input(conn, KEY_PRESS_EVENT, key, 0, 0, 0, 0, 0).ok()?;
@@ -109,7 +125,38 @@ fn send_keys(display: &Display, terminal: bool) -> Option<()> {
     conn.get_input_focus().ok()?.reply().ok().map(|_| ())
 }
 
-fn is_terminal(class: &str) -> bool {
+fn is_gnome_terminal(class: &str) -> bool {
+    class.starts_with("gnome-terminal") || class == "org.gnome.terminal"
+}
+
+// An unbound Ctrl+Shift+V can send ^V (quoted insert) to the shell.
+// Only use the default when the terminal's settings are unavailable.
+fn gnome_terminal_shortcut() -> Option<Shortcut> {
+    let schema = gio::SettingsSchemaSource::default()
+        .and_then(|source| source.lookup("org.gnome.Terminal.Legacy.Keybindings", true))
+        .filter(|schema| schema.has_key("paste"));
+    let Some(schema) = schema else {
+        return Some(Shortcut::CtrlShiftV);
+    };
+    let settings = gio::Settings::new_full(
+        &schema,
+        gio::SettingsBackend::NONE,
+        Some("/org/gnome/terminal/legacy/keybindings/"),
+    );
+    let (key, modifiers) = gtk::accelerator_parse(settings.string("paste"))?;
+    if key != Key::v {
+        return None;
+    }
+    match modifiers {
+        ModifierType::CONTROL_MASK => Some(Shortcut::CtrlV),
+        m if m == ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK => {
+            Some(Shortcut::CtrlShiftV)
+        }
+        _ => None,
+    }
+}
+
+fn is_other_terminal(class: &str) -> bool {
     const TERMINALS: &[&str] = &[
         "terminal",
         "termius",
@@ -132,21 +179,21 @@ fn is_terminal(class: &str) -> bool {
         "contour",
         "rio",
     ];
-    class.ends_with("-terminal")
-        || class.starts_with("gnome-terminal")
-        || TERMINALS.contains(&class)
+    class.ends_with("-terminal") || TERMINALS.contains(&class)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::is_terminal;
+    use super::{is_gnome_terminal, is_other_terminal};
 
     #[test]
     fn terminal_shortcuts_do_not_match_unrelated_window_names() {
-        assert!(is_terminal("gnome-terminal-server"));
-        assert!(is_terminal("xfce4-terminal"));
-        assert!(is_terminal("kitty"));
-        assert!(!is_terminal("chromium-browser"));
-        assert!(!is_terminal("terminal-settings"));
+        assert!(is_gnome_terminal("gnome-terminal-server"));
+        assert!(is_gnome_terminal("gnome-terminal"));
+        assert!(!is_gnome_terminal("xfce4-terminal"));
+        assert!(is_other_terminal("xfce4-terminal"));
+        assert!(is_other_terminal("kitty"));
+        assert!(!is_other_terminal("chromium-browser"));
+        assert!(!is_other_terminal("terminal-settings"));
     }
 }

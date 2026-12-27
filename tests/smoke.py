@@ -11,7 +11,7 @@ from Xlib.ext import xfixes, xtest
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GdkPixbuf, Gtk
+from gi.repository import Gdk, GdkPixbuf, Gio, Gtk
 
 assert os.environ.get("STASHER_ISOLATED") == "1"
 db = sqlite3.connect(Path(os.environ["XDG_DATA_HOME"]) / "stasher/history.db")
@@ -102,6 +102,15 @@ def assert_preview_text():
 def count(where="1"):
     return db.execute("SELECT COUNT(*) FROM history WHERE " + where).fetchone()[0]
 
+
+# The window manager must track our destination before the first paste.
+wm_check = connection.intern_atom("_NET_SUPPORTING_WM_CHECK")
+for _ in range(100):
+    if root.get_full_property(wm_check, X.AnyPropertyType):
+        break
+    pump(0.05)
+else:
+    raise AssertionError("Window manager did not start")
 
 win = Gtk.Window(title="Paste destination")
 entry = Gtk.Entry()
@@ -208,5 +217,40 @@ command("show")
 press("Alt_L", "1")
 pump(0.4)
 assert entry.get_text().endswith("shortcut")
-command("quit")
 print("Image round trip, clear and delete OK")
+
+# Observe exactly what reaches a terminal, including any extra Ctrl+V.
+terminal = connection.create_resource_object("window", win.get_window().get_xid())
+terminal.set_wm_class("gnome-terminal-server", "Gnome-terminal")
+connection.sync()
+settings = Gio.Settings.new_with_path(
+    "org.gnome.Terminal.Legacy.Keybindings", "/org/gnome/terminal/legacy/keybindings/"
+)
+keys = []
+
+
+def record_key(_, event):
+    keys.append(event.keyval)
+    return True
+
+
+win.connect("key-press-event", record_key)
+for binding, expected in [
+    ("<Control><Shift>v", [Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_V]),
+    ("<Primary>v", [Gdk.KEY_Control_L, Gdk.KEY_v]),
+    ("disabled", []),
+    ("<Alt>v", []),
+]:
+    settings.set_string("paste", binding)
+    Gio.Settings.sync()
+    board.set_text("other item", -1)
+    pump(0.25)
+    keys.clear()
+    command("show")
+    press("Down")
+    press("Return")
+    pump(0.4)
+    assert not popup() and keys == expected, (binding, keys)
+    assert board.wait_for_text() == "shortcut"
+command("quit")
+print("Default, remapped and disabled GNOME Terminal paste shortcuts OK")

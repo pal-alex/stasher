@@ -1,0 +1,7 @@
+<schemalist>
+  <schema id="org.gnome.Terminal.Legacy.Keybindings">
+    <key name="paste" type="s">
+      <default>'&lt;Control&gt;&lt;Shift&gt;v'</default>
+    </key>
+  </schema>
+</schemalist>
