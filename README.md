@@ -38,7 +38,11 @@ If Stasher covers the input field, drag the empty search bar or the bottom short
 | Esc | Close the preview, then the menu |
 | Click outside | Dismiss the menu and pass the click through |
 
-Hover over a row to see a pointing hand and reveal pin and delete buttons. The tray also offers **Pause capture**, **Clear recent history** and **Quit**.
+Hover over a row to see a pointing hand and reveal pin and delete buttons. After about half a second, Stasher previews images, multiline text and single lines of 36 characters or more. Press **Space** to preview any selected entry.
+
+The menu stays open even if you leave it idle or another window takes focus.
+
+The tray also offers **Pause capture**, **Clear recent history** and **Quit**.
 
 ## Privacy and data
 

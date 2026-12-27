@@ -161,6 +161,13 @@ command("toggle")
 command("toggle")
 assert not popup()
 command("show")
+assert popup() and not win.is_active()
+# Let another application take focus without a click.
+connection.set_input_focus(win.get_window().get_xid(), X.RevertToParent, X.CurrentTime)
+connection.sync()
+pump(0.6)
+assert win.is_active(), "The paste destination should have gained focus"
+assert popup(), "Losing focus without a click must leave Stasher open"
 click(10, 10)
 assert not popup(), "Root click should dismiss even without focus transfer"
 xtest.fake_input(connection, X.MotionNotify, x=1170, y=790)
