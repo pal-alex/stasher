@@ -53,15 +53,21 @@ impl PasteTarget {
             return;
         };
         let mut attempts = 0;
+        let mut focused = false;
         glib::timeout_add_local(Duration::from_millis(25), move || {
             attempts += 1;
-            if active(&display) == Some(self.window) && modifiers_released(&display) {
-                if send_keys(&display, self.shortcut).is_none() {
-                    eprintln!("Automatic paste unavailable. The item is on the clipboard.");
-                }
-                return glib::ControlFlow::Break;
+            if active(&display) != Some(self.window) {
+                return glib::ControlFlow::from(!focused && attempts < 16);
             }
-            glib::ControlFlow::from(attempts < 16)
+            focused = true;
+            // Quick paste can close the menu while Alt or AltGr is still held.
+            if !modifiers_released(&display) {
+                return glib::ControlFlow::from(attempts < 40);
+            }
+            if send_keys(&display, self.shortcut).is_none() {
+                eprintln!("Automatic paste unavailable. The item is on the clipboard.");
+            }
+            glib::ControlFlow::Break
         });
     }
 }
@@ -90,7 +96,11 @@ fn modifiers_released(display: &Display) -> bool {
     };
     request.reply().is_ok_and(|pointer| {
         !pointer.mask.intersects(
-            KeyButMask::CONTROL | KeyButMask::SHIFT | KeyButMask::MOD1 | KeyButMask::MOD4,
+            KeyButMask::CONTROL
+                | KeyButMask::SHIFT
+                | KeyButMask::MOD1
+                | KeyButMask::MOD4
+                | KeyButMask::MOD5,
         )
     })
 }

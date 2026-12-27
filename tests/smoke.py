@@ -35,6 +35,10 @@ def command(name):
 
 def press(*keys):
     codes = [connection.keysym_to_keycode(XK.string_to_keysym(k)) for k in keys]
+    press_codes(*codes)
+
+
+def press_codes(*codes):
     assert all(codes)
     for code in codes:
         xtest.fake_input(connection, X.KeyPress, code)
@@ -219,7 +223,60 @@ pump(0.4)
 assert entry.get_text().endswith("shortcut")
 print("Image round trip, clear and delete OK")
 
+# Capture physical keys before changing the Xvfb keymap. With lv3:alt_switch
+# neither Alt emits Alt_L/Alt_R and the Russian layout turns Alt+9 into '['.
+left_alt, right_alt = [connection.keysym_to_keycode(k) for k in (XK.XK_Alt_L, XK.XK_Alt_R)]
+digits = [connection.keysym_to_keycode(ord(str(n))) for n in range(1, 10)]
+layout = ["setxkbmap", "-layout", "ru,us", "-variant", "ruu,", "-option", ""]
+subprocess.run(layout, check=True)
+board.set_text("[search]", -1)
+pump()
+board.set_text("shortcut", -1)
+pump()
+entry.set_text("")
+command("show")
+press_codes(right_alt, digits[8])
+assert popup(), "A dedicated AltGr must still type into search"
+press("Return")
+assert entry.get_text() == "[search]"
+
+subprocess.run(layout + ["-option", "lv3:alt_switch"], check=True)
+items = ["[search]", "shortcut"]
+for n in range(3, 10):
+    items.insert(0, f"item {n}")
+    board.set_text(items[0], -1)
+    pump()
+
+for index, digit in enumerate(digits):
+    entry.set_text("")
+    command("show")
+    alt = left_alt if index % 2 == 0 else right_alt
+    if index == 0:
+        xtest.fake_input(connection, X.KeyPress, alt)
+        press_codes(digit)
+        pump(0.35)
+        assert not entry.get_text(), "Wait for AltGr release before pasting"
+        xtest.fake_input(connection, X.KeyRelease, alt)
+        connection.sync()
+    else:
+        press_codes(alt, digit)
+    pump(0.2)
+    items.insert(0, items.pop(index))
+    assert not popup() and entry.get_text() == items[0], (index, entry.get_text())
+print("Alt+1 through Alt+9 with both Alt keys remapped to level three OK")
+entry.set_text("")
+command("show")
+press_codes(digits[5])
+press_codes(left_alt, digits[1])
+assert popup(), "Typing 6 should filter to a single row after reopening"
+press_codes(right_alt, digits[0])
+assert entry.get_text() == "item 6", entry.get_text()
+subprocess.run(["setxkbmap", "-layout", "us", "-option", ""], check=True)
+
 # Observe exactly what reaches a terminal, including any extra Ctrl+V.
+command("clear")
+board.set_text("shortcut", -1)
+pump()
 terminal = connection.create_resource_object("window", win.get_window().get_xid())
 terminal.set_wm_class("gnome-terminal-server", "Gnome-terminal")
 connection.sync()
