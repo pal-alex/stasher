@@ -1,4 +1,5 @@
 """Desktop integration tests. Run inside tests/smoke.sh only."""
+import ctypes
 import os
 import sqlite3
 import subprocess
@@ -45,6 +46,20 @@ def press_codes(*codes):
     for code in reversed(codes):
         xtest.fake_input(connection, X.KeyRelease, code)
     connection.sync()
+    pump()
+
+
+def select_layout(group):
+    # Switch groups on the Xvfb core keyboard without adding an XKB shortcut.
+    x11 = ctypes.CDLL("libX11.so.6")
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    server = ctypes.c_void_p(x11.XOpenDisplay(None))
+    assert server
+    try:
+        assert x11.XkbLockGroup(server, 0x100, group)  # XkbUseCoreKbd
+        x11.XSync(server, False)
+    finally:
+        x11.XCloseDisplay(server)
     pump()
 
 
@@ -227,8 +242,8 @@ print("Image round trip, clear and delete OK")
 # neither Alt emits Alt_L/Alt_R and the Russian layout turns Alt+9 into '['.
 left_alt, right_alt = [connection.keysym_to_keycode(k) for k in (XK.XK_Alt_L, XK.XK_Alt_R)]
 digits = [connection.keysym_to_keycode(ord(str(n))) for n in range(1, 10)]
-layout = ["setxkbmap", "-layout", "ru,us", "-variant", "ruu,", "-option", ""]
-subprocess.run(layout, check=True)
+bracket = connection.keysym_to_keycode(XK.XK_bracketright)
+subprocess.run(["setxkbmap", "-layout", "ru,us", "-variant", "ruu,", "-option", ""], check=True)
 board.set_text("[search]", -1)
 pump()
 board.set_text("shortcut", -1)
@@ -240,30 +255,47 @@ assert popup(), "A dedicated AltGr must still type into search"
 press("Return")
 assert entry.get_text() == "[search]"
 
-subprocess.run(layout + ["-option", "lv3:alt_switch"], check=True)
-items = ["[search]", "shortcut"]
-for n in range(3, 10):
-    items.insert(0, f"item {n}")
-    board.set_text(items[0], -1)
+subprocess.run([
+    "setxkbmap", "-rules", "evdev", "-model", "pc105",
+    "-layout", "hr,ru,us", "-variant", "us,ruu,", "-option", "",
+    "-option", "terminate:ctrl_alt_bksp,lv3:alt_switch,shift:both_capslock,caps:ctrl_modifier",
+], check=True)
+command("clear")
+items = [f"item {n}" for n in range(4, 10)] + ["đ", "ї", "]"]
+for text in reversed(items):
+    board.set_text(text, -1)
     pump()
 
-for index, digit in enumerate(digits):
+for group, (layout, symbol) in enumerate([("hr(us)", "đ"), ("ru(ruu)", "ї"), ("us", "]")]):
+    select_layout(group)
+    # The same physical Alt+] must still type a layout-specific search term.
     entry.set_text("")
     command("show")
-    alt = left_alt if index % 2 == 0 else right_alt
-    if index == 0:
-        xtest.fake_input(connection, X.KeyPress, alt)
-        press_codes(digit)
-        pump(0.35)
-        assert not entry.get_text(), "Wait for AltGr release before pasting"
-        xtest.fake_input(connection, X.KeyRelease, alt)
-        connection.sync()
-    else:
-        press_codes(alt, digit)
-    pump(0.2)
-    items.insert(0, items.pop(index))
-    assert not popup() and entry.get_text() == items[0], (index, entry.get_text())
-print("Alt+1 through Alt+9 with both Alt keys remapped to level three OK")
+    press_codes(left_alt, bracket)
+    press("Return")
+    assert entry.get_text() == symbol, (layout, symbol, entry.get_text())
+    items.remove(symbol)
+    items.insert(0, symbol)
+
+    for index, digit in enumerate(digits):
+        entry.set_text("")
+        command("show")
+        alt = left_alt if (group + index) % 2 == 0 else right_alt
+        if index == 0:
+            xtest.fake_input(connection, X.KeyPress, alt)
+            press_codes(digit)
+            pump(0.35)
+            assert not entry.get_text(), "Wait for AltGr release before pasting"
+            xtest.fake_input(connection, X.KeyRelease, alt)
+            connection.sync()
+        else:
+            press_codes(alt, digit)
+        pump(0.2)
+        items.insert(0, items.pop(index))
+        assert not popup(), f"{layout} Alt+{index + 1} did not close the menu"
+        assert entry.get_text() == items[0], (layout, index + 1, items[0], entry.get_text())
+    print(f"{layout} search and Alt+1 through Alt+9 with lv3:alt_switch OK")
+
 entry.set_text("")
 command("show")
 press_codes(digits[5])

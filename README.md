@@ -87,7 +87,7 @@ cargo build --locked
 tests/smoke.sh
 ```
 
-The desktop test runs under Xvfb with a private D-Bus session and a temporary database. It uses synthetic clipboard entries and an independent GTK 3 paste target.
+The desktop test runs under Xvfb with a private D-Bus session and a temporary database. It uses synthetic clipboard entries and an independent GTK 3 paste target. It switches between `hr(us)`, `ru(ruu)` and `us` inside Xvfb to check search and Alt+1 through Alt+9 with both Alt keys mapped to AltGr.
 
 ## Midva
 
