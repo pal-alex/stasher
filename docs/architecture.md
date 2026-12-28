@@ -41,7 +41,9 @@ In these signatures, `&self` borrows the owner and `&mut self` borrows it exclus
 
 **Search.** The popup takes a snapshot on open. Filtering updates the existing rows in memory. An invalid quick-paste number does nothing. Mouse and keyboard dispatch the same actions by entry ID. Both the list and the preview release their payloads on dismissal. Opening a large image-heavy history still costs memory because the snapshot contains full PNGs.
 
-**Paste.** The session remembers the target before the popup opens. A valid selection writes the clipboard and records the explicit user action once. Copy closes the menu immediately. For paste, the platform adapter waits for modifiers to be released while the menu still has focus. It requests activation of the original window and checks both the active window and keyboard focus before sending the shortcut. The menu closes after X11 accepts the key events. X11 cannot confirm that the receiving application used the clipboard. Dismissing or replacing a pending selection cancels it. If automatic paste is unavailable, the menu stays open with a manual paste hint.
+**Paste.** The session remembers the target before the popup opens. A valid selection writes the clipboard and records the explicit user action once. Copy closes the menu immediately. For paste, the platform adapter waits for modifiers to be released while the menu still has focus. It requests activation of the original window and checks both the active window and keyboard focus before sending the shortcut. X11 cannot confirm that the receiving application used the clipboard. Dismissing or replacing a pending selection cancels it. If automatic paste is unavailable, the menu stays open with a manual paste hint.
+
+Once X11 accepts the key events, the popup closes unless its window pin is active. A pinned popup requests focus again without rebuilding its snapshot, so changes in history recency leave the visible shortcuts in place between pastes. Closing the popup resets the window pin. Item pins belong to history and survive dismissal.
 
 ## Extension points
 

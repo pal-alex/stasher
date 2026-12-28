@@ -240,6 +240,36 @@ pump(0.4)
 assert entry.get_text().endswith("shortcut")
 print("Image round trip, clear and delete OK")
 
+# The window pin keeps the current numbering even as pastes update recency.
+for value in ["part2", "part1", "unrelated"]:
+    board.set_text(value, -1)
+    pump()
+entry.set_text("")
+command("show")
+menu = popup()
+pos = root.translate_coords(menu, 0, 0)
+click(pos.x + menu.get_geometry().width - 26, pos.y + 23)
+press("p")
+press("Alt_L", "2")
+assert popup() == menu and entry.get_text() == "part2", entry.get_text()
+press("Alt_L", "1")
+assert popup() == menu and entry.get_text() == "part2part1", entry.get_text()
+click(pos.x + 60, pos.y + 104)
+assert popup() == menu and entry.get_text() == "part2part1part2", entry.get_text()
+press("Control_L", "Shift_L", "p")
+press("Return")
+assert not popup() and entry.get_text() == "part2part1part2part2", entry.get_text()
+command("show")
+press("Control_L", "Shift_L", "p")
+press("Return")
+assert popup() and count("pinned") == 0
+press("Escape")
+assert not popup()
+command("show")
+press("Return")
+assert not popup(), "The window pin must reset on close"
+print("Window pin, stable filtered shortcuts, repeated paste, unpin and reset OK")
+
 # Capture physical keys before changing the Xvfb keymap. With lv3:alt_switch
 # neither Alt emits Alt_L/Alt_R and the Russian layout turns Alt+9 into '['.
 left_alt, right_alt = [connection.keysym_to_keycode(k) for k in (XK.XK_Alt_L, XK.XK_Alt_R)]

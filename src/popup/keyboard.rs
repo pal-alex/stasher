@@ -1,4 +1,4 @@
-use super::{Action, Handler, Results};
+use super::{Action, Results};
 use gtk::{
     gdk::{Key, ModifierType},
     glib::Propagation,
@@ -6,11 +6,12 @@ use gtk::{
 };
 use std::{cell::Cell, rc::Rc};
 
-pub(super) fn install(window: &gtk::ApplicationWindow, list: Rc<Results>, handle: Handler) {
+pub(super) fn install(window: &gtk::ApplicationWindow, list: Rc<Results>, pin: gtk::ToggleButton) {
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     install_quick_paste(window, &keys, list.clone());
     keys.connect_key_pressed(move |_, key, _, state| {
+        let handle = &list.handle;
         let ctrl = state.contains(ModifierType::CONTROL_MASK);
         let alt = state.contains(ModifierType::ALT_MASK);
         let selected = |action: fn(_) -> Action| {
@@ -28,6 +29,9 @@ pub(super) fn install(window: &gtk::ApplicationWindow, list: Rc<Results>, handle
             Key::Up => list.navigate(-1),
             Key::Return | Key::KP_Enter if ctrl => selected(Action::Copy),
             Key::Return | Key::KP_Enter => selected(Action::Paste),
+            Key::p | Key::P if ctrl && state.contains(ModifierType::SHIFT_MASK) => {
+                pin.set_active(!pin.is_active())
+            }
             Key::p | Key::P if ctrl => selected(Action::Pin),
             Key::Delete => selected(Action::Remove),
             Key::space if !ctrl && !alt && !state.contains(ModifierType::SHIFT_MASK) => {

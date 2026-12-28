@@ -26,6 +26,7 @@ type Handler = Rc<dyn Fn(Action)>;
 pub struct Popup {
     window: ApplicationWindow,
     search: gtk::Text,
+    pin: gtk::ToggleButton,
     results: Rc<Results>,
     footer: gtk::Stack,
     watcher: RefCell<Option<glib::SourceId>>,
@@ -53,7 +54,6 @@ impl Popup {
 
         let body = gtk::Box::new(Orientation::Vertical, 0);
         let header = gtk::Box::new(Orientation::Horizontal, 10);
-        header.add_css_class("search");
         header.append(&drag_handle(&gtk::Image::from_icon_name(
             "edit-find-symbolic",
         )));
@@ -71,7 +71,17 @@ impl Popup {
         let empty_handle = gtk::WindowHandle::new();
         empty_handle.set_cursor_from_name(Some("grab"));
         top.add_overlay(&empty_handle);
-        body.append(&top);
+        let pin = gtk::ToggleButton::builder()
+            .icon_name("view-pin-symbolic")
+            .focusable(false)
+            .tooltip_text("Keep window open after pasting (Ctrl+Shift+P)")
+            .build();
+        pin.set_cursor_from_name(Some("pointer"));
+        let bar = gtk::Box::new(Orientation::Horizontal, 10);
+        bar.add_css_class("search");
+        bar.append(&top);
+        bar.append(&pin);
+        body.append(&bar);
         let results = Results::new(count, handle.clone());
         body.append(&results.viewport);
         let footer = footer();
@@ -84,7 +94,7 @@ impl Popup {
             empty_handle.set_visible(query.is_empty());
             list.filter(&query);
         });
-        keyboard::install(&window, results.clone(), handle.clone());
+        keyboard::install(&window, results.clone(), pin.clone());
         window.connect_close_request(move |_| {
             handle(Action::Dismiss);
             glib::Propagation::Stop
@@ -92,6 +102,7 @@ impl Popup {
         Self {
             window,
             search,
+            pin,
             results,
             footer,
             watcher: RefCell::new(None),
@@ -111,6 +122,15 @@ impl Popup {
 
     pub fn paste_unavailable(&self) {
         self.footer.set_visible_child_name("manual");
+    }
+
+    pub fn pasted(&self) {
+        if self.pin.is_active() {
+            // Return keyboard focus without moving the window or renumbering results.
+            platform::refocus(&self.window);
+        } else {
+            self.hide();
+        }
     }
 
     pub fn show(&self, entries: Vec<Entry>) {
@@ -149,6 +169,7 @@ impl Popup {
     pub fn hide(&self) {
         self.stop_watching();
         self.window.set_visible(false);
+        self.pin.set_active(false);
         self.results.clear();
     }
 

@@ -117,7 +117,7 @@ impl Session {
             self.pending = Some(glib::spawn_future_local(async move {
                 if let (Some(target), Some(surface)) = (target, popup.prepare_paste()) {
                     if target.paste(surface, &current).await.is_some() {
-                        popup.hide();
+                        popup.pasted();
                         return;
                     }
                 }

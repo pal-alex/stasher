@@ -2,7 +2,7 @@
 
 A small clipboard history for Linux Mint Cinnamon. Open it near the pointer, type a few letters and press **Enter** to paste back into the previous window.
 
-![Stasher in Mint-Y light](docs/light.png) ![Stasher in Mint-Y dark](docs/dark.png)
+![Stasher in Mint-Y light with the window unpinned](docs/light.png) ![Stasher in Mint-Y dark with the window pinned](docs/dark.png)
 
 Stasher remembers plain text and PNG images. It keeps the latest 100 distinct unpinned items. Pins stay at the top until you unpin or delete them. The menu follows the GTK theme. Hover over a long entry for a preview or use the keyboard.
 
@@ -22,6 +22,8 @@ The installer checks Cinnamon's configured bindings and leaves an existing Super
 
 ## Keyboard and mouse
 
+To paste several items into the same window, click the pin beside the search result count or press **Ctrl+Shift+P**. Choose each item with **Alt+1 … Alt+9**, **Enter** or a click. After each paste, Stasher regains keyboard focus and keeps the search and row numbers in place. Unpin to close on the next paste, or press **Esc** to finish. The next time you open Stasher, the window starts unpinned.
+
 If Stasher covers the input field, drag the empty search bar or the bottom shortcut strip to move it. When a search is in progress, drag the magnifying glass, the item count or the bottom strip. The next time you open Stasher it appears near the pointer again.
 
 | Input | Action |
@@ -33,7 +35,8 @@ If Stasher covers the input field, drag the empty search bar or the bottom short
 | Alt+1 … Alt+9 | Paste the corresponding visible result |
 | Space | Toggle preview |
 | Shift+Space | Type a space in a search |
-| Ctrl+P | Pin or unpin |
+| Ctrl+P | Pin or unpin the selected item |
+| Ctrl+Shift+P | Pin or unpin the window |
 | Delete | Remove the selected item |
 | Esc | Close the preview, then the menu |
 | Click outside | Dismiss the menu and pass the click through |

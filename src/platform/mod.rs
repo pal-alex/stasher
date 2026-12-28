@@ -4,7 +4,7 @@ mod pointer;
 mod window;
 pub use input::PasteTarget;
 pub use pointer::watch_clicks;
-pub use window::present;
+pub use window::{present, refocus};
 
 use x11rb::{
     connection::Connection, protocol::xproto::ConnectionExt, rust_connection::RustConnection,

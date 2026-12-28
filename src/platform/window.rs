@@ -5,9 +5,7 @@ use x11rb::protocol::{randr::ConnectionExt as _, xproto::*};
 /// Place the menu near the pointer, keeping it inside the current monitor.
 pub fn present(window: &ApplicationWindow) {
     gtk::prelude::WidgetExt::realize(window);
-    let surface = window
-        .surface()
-        .and_then(|s| s.downcast::<gdk4_x11::X11Surface>().ok());
+    let surface = x11_surface(window);
     if let Some(s) = &surface {
         s.set_skip_taskbar_hint(true);
         s.set_skip_pager_hint(true);
@@ -17,6 +15,18 @@ pub fn present(window: &ApplicationWindow) {
         let width = window.default_width().max(window.width()) * s.scale_factor();
         let height = window.default_height().max(window.height()) * s.scale_factor();
         place(s.xid() as u32, width, height);
+    }
+}
+
+fn x11_surface(window: &ApplicationWindow) -> Option<gdk4_x11::X11Surface> {
+    window.surface()?.downcast().ok()
+}
+
+/// A plain present() can leave focus at the paste destination. Request
+/// activation as on open, without placing the menu at the pointer again.
+pub fn refocus(window: &ApplicationWindow) {
+    if let (Some(surface), Some(display)) = (x11_surface(window), Display::open()) {
+        let _ = activate(&display, surface.xid() as u32);
     }
 }
 
