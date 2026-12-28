@@ -2,9 +2,9 @@
 mod input;
 mod pointer;
 mod window;
-pub use input::PasteTarget;
+pub use input::{has_alt, PasteTarget};
 pub use pointer::watch_clicks;
-pub use window::{present, refocus};
+pub use window::{present, set_above};
 
 use x11rb::{
     connection::Connection, protocol::xproto::ConnectionExt, rust_connection::RustConnection,

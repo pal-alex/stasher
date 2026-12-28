@@ -1,4 +1,6 @@
 mod focus;
+mod shortcuts;
+pub use shortcuts::has_alt;
 
 use super::Display;
 use gtk::{
@@ -51,7 +53,12 @@ impl PasteTarget {
 
     /// Hand focus back while the popup is still mapped. Only a dispatched
     /// shortcut lets the session dismiss the popup as a successful paste.
-    pub async fn paste(self, popup: gtk::gdk::Surface, current: impl Fn() -> bool) -> Option<()> {
+    pub async fn paste(
+        self,
+        popup: gtk::gdk::Surface,
+        pinned: bool,
+        current: impl Fn() -> bool,
+    ) -> Option<()> {
         let popup = popup.downcast::<gdk4_x11::X11Surface>().ok()?.xid() as u32;
         if popup == self.window {
             return None;
@@ -59,7 +66,7 @@ impl PasteTarget {
         let display = Display::open()?;
         let keys = keycodes(&display, self.shortcut)?;
         xtest::get_version(&display.conn, 2, 2).ok()?.reply().ok()?;
-        focus::restore(&display, popup, self.window, &current).await?;
+        focus::restore(&display, popup, self.window, pinned, &current).await?;
         if !current() {
             return None;
         }

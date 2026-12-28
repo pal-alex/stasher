@@ -240,35 +240,83 @@ pump(0.4)
 assert entry.get_text().endswith("shortcut")
 print("Image round trip, clear and delete OK")
 
-# The window pin keeps the current numbering even as pastes update recency.
-for value in ["part2", "part1", "unrelated"]:
+# Fill a form without returning focus to the pinned menu between fields.
+form = Gtk.Window(title="Three fields")
+column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+fields = [Gtk.Entry() for _ in range(3)]
+for field in fields:
+    column.add(field)
+form.add(column)
+form.move(40, 100)
+form.show_all()
+form.present()
+pump(0.35)
+for value in ["part1", "part2", "part3"]:
     board.set_text(value, -1)
     pump()
-entry.set_text("")
+xtest.fake_input(connection, X.MotionNotify, x=600, y=300)
+connection.sync()
 command("show")
 menu = popup()
 pos = root.translate_coords(menu, 0, 0)
-click(pos.x + menu.get_geometry().width - 26, pos.y + 23)
-press("p")
+pin = (pos.x + menu.get_geometry().width - 26, pos.y + 23)
+click(*pin)
+press("Alt_L", "3")
+assert popup() == menu and fields[0].has_focus() and fields[0].get_text() == "part1"
+above = connection.intern_atom("_NET_WM_STATE_ABOVE")
+state = connection.intern_atom("_NET_WM_STATE")
+assert above in menu.get_full_property(state, X.AnyPropertyType).value
+press("Tab")
+assert fields[1].has_focus()
 press("Alt_L", "2")
-assert popup() == menu and entry.get_text() == "part2", entry.get_text()
+assert fields[1].has_focus() and fields[1].get_text() == "part2"
+_, x, y = form.get_window().get_origin()
+click(x + 25, y + fields[2].get_allocation().y + 12)
+assert popup() == menu and fields[2].has_focus()
 press("Alt_L", "1")
-assert popup() == menu and entry.get_text() == "part2part1", entry.get_text()
-click(pos.x + 60, pos.y + 104)
-assert popup() == menu and entry.get_text() == "part2part1part2", entry.get_text()
-press("Control_L", "Shift_L", "p")
-press("Return")
-assert not popup() and entry.get_text() == "part2part1part2part2", entry.get_text()
-command("show")
-press("Control_L", "Shift_L", "p")
-press("Return")
-assert popup() and count("pinned") == 0
+assert [field.get_text() for field in fields] == ["part1", "part2", "part3"]
+assert fields[2].has_focus() and count("pinned") == 0
+
+# Only the original form should give its Alt shortcuts to Stasher.
+unrelated_keys = []
+listener = win.connect("key-press-event", lambda _, event: unrelated_keys.append(event.keyval))
+connection.set_input_focus(win.get_window().get_xid(), X.RevertToParent, X.CurrentTime)
+connection.sync()
+pump()
+press("Alt_L", "2")
+assert Gdk.KEY_2 in unrelated_keys and board.wait_for_text() == "part3"
+win.disconnect(listener)
+click(x + 25, y + fields[2].get_allocation().y + 12)
+fields[2].set_position(-1)
+click(*pin)
+assert popup() == menu and above not in menu.get_full_property(state, X.AnyPropertyType).value
 press("Escape")
 assert not popup()
+delivered = []
+form.connect("key-press-event", lambda _, event: delivered.append(event.keyval))
+press("Alt_L", "1")
+assert Gdk.KEY_1 in delivered, "Unpin must release shortcuts"
+board.set_text("unrelated", -1)
+pump()
+command("show")
+press("Control_L", "Shift_L", "p")
+press("p")
+pos = root.translate_coords(popup(), 0, 0)
+click(pos.x + 60, pos.y + 104)
+assert popup() and fields[2].get_text() == "part3part2", fields[2].get_text()
+press("Alt_L", "3")
+assert fields[2].get_text() == "part3part2part1", "Keep filtered numbering"
+command("toggle")
+assert not popup()
+press("Alt_L", "2")
+assert Gdk.KEY_2 in delivered, "Closing while pinned must release shortcuts"
 command("show")
 press("Return")
 assert not popup(), "The window pin must reset on close"
-print("Window pin, stable filtered shortcuts, repeated paste, unpin and reset OK")
+form.destroy()
+win.present()
+pump()
+print("Pinned form paste with Tab, field clicks, numbered shortcuts and row clicks OK")
 
 # Capture physical keys before changing the Xvfb keymap. With lv3:alt_switch
 # neither Alt emits Alt_L/Alt_R and the Russian layout turns Alt+9 into '['.
@@ -335,6 +383,16 @@ press_codes(left_alt, digits[1])
 assert popup(), "Typing 6 should filter to a single row after reopening"
 press_codes(right_alt, digits[0])
 assert entry.get_text() == "item 6", entry.get_text()
+
+# The form should also receive repeated pastes with both Alt keys remapped.
+entry.set_text("")
+command("show")
+press("Control_L", "Shift_L", "p")
+press_codes(left_alt, digits[0])
+assert popup() and entry.has_focus() and entry.get_text() == "item 6"
+press_codes(right_alt, digits[1])
+assert entry.get_text() == "item 6" + items[0], entry.get_text()
+command("hide")
 
 # A pending selection must not follow the user into a different window or
 # survive Escape, even when Alt is released after the destination regains focus.

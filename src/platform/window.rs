@@ -22,12 +22,16 @@ fn x11_surface(window: &ApplicationWindow) -> Option<gdk4_x11::X11Surface> {
     window.surface()?.downcast().ok()
 }
 
-/// A plain present() can leave focus at the paste destination. Request
-/// activation as on open, without placing the menu at the pointer again.
-pub fn refocus(window: &ApplicationWindow) {
-    if let (Some(surface), Some(display)) = (x11_surface(window), Display::open()) {
-        let _ = activate(&display, surface.xid() as u32);
-    }
+pub fn set_above(window: &ApplicationWindow, pinned: bool) -> Option<()> {
+    let surface = x11_surface(window)?;
+    let display = Display::open()?;
+    let above = display.atom(b"_NET_WM_STATE_ABOVE")?;
+    message(
+        &display,
+        surface.xid() as u32,
+        b"_NET_WM_STATE",
+        [u32::from(pinned), above, 0, 1, 0],
+    )
 }
 
 fn place(id: u32, w: i32, h: i32) -> Option<()> {

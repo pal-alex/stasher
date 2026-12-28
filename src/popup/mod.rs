@@ -18,6 +18,7 @@ pub enum Action {
     Copy(EntryId),
     Pin(EntryId),
     Remove(EntryId),
+    WindowPin,
     Dismiss,
 }
 
@@ -74,8 +75,10 @@ impl Popup {
         let pin = gtk::ToggleButton::builder()
             .icon_name("view-pin-symbolic")
             .focusable(false)
-            .tooltip_text("Keep window open after pasting (Ctrl+Shift+P)")
+            .tooltip_text("Keep window above the form for repeated pastes (Ctrl+Shift+P)")
             .build();
+        let toggle = handle.clone();
+        pin.connect_clicked(move |_| toggle(Action::WindowPin));
         pin.set_cursor_from_name(Some("pointer"));
         let bar = gtk::Box::new(Orientation::Horizontal, 10);
         bar.add_css_class("search");
@@ -124,12 +127,20 @@ impl Popup {
         self.footer.set_visible_child_name("manual");
     }
 
-    pub fn pasted(&self) {
-        if self.pin.is_active() {
-            // Return keyboard focus without moving the window or renumbering results.
-            platform::refocus(&self.window);
+    pub fn pinned(&self) -> bool {
+        self.pin.is_active()
+    }
+
+    pub fn window_pin_changed(&self, target: Option<platform::PasteTarget>) {
+        self.stop_watching();
+        platform::set_above(&self.window, self.pinned());
+        if self.pinned() {
+            let results = self.results.clone();
+            let shortcuts =
+                target.and_then(|t| t.watch_shortcuts(move |index| results.pick(index)));
+            self.watcher.replace(shortcuts);
         } else {
-            self.hide();
+            self.watch_outside();
         }
     }
 
@@ -143,6 +154,13 @@ impl Popup {
         self.refresh(entries);
         platform::present(&self.window);
         self.search.grab_focus();
+        if !self.pinned() {
+            self.stop_watching();
+            self.watch_outside();
+        }
+    }
+
+    fn watch_outside(&self) {
         let window = self.window.clone();
         let preview = self.results.preview.clone();
         let handle = self.results.handle.clone();
@@ -156,7 +174,6 @@ impl Popup {
             },
             move || handle(Action::Dismiss),
         );
-        self.stop_watching();
         self.watcher.replace(watcher);
     }
 
@@ -168,8 +185,11 @@ impl Popup {
 
     pub fn hide(&self) {
         self.stop_watching();
+        if self.pinned() {
+            platform::set_above(&self.window, false);
+            self.pin.set_active(false);
+        }
         self.window.set_visible(false);
-        self.pin.set_active(false);
         self.results.clear();
     }
 

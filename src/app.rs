@@ -97,6 +97,7 @@ impl Session {
             Event::Control(Hide) | Event::Select(Action::Dismiss) => self.popup.hide(),
             Event::Control(Pause(paused)) => self.clipboard.pause(paused),
             Event::Select(_) if !self.popup.visible() => (),
+            Event::Select(Action::WindowPin) => self.popup.window_pin_changed(self.target),
             Event::Select(Action::Paste(id)) => self.use_entry(id, true)?,
             Event::Select(Action::Copy(id)) => self.use_entry(id, false)?,
             Event::Control(Quit) => unreachable!(),
@@ -116,8 +117,11 @@ impl Session {
             let target = self.target;
             self.pending = Some(glib::spawn_future_local(async move {
                 if let (Some(target), Some(surface)) = (target, popup.prepare_paste()) {
-                    if target.paste(surface, &current).await.is_some() {
-                        popup.pasted();
+                    let pinned = popup.pinned();
+                    if target.paste(surface, pinned, &current).await.is_some() {
+                        if !pinned {
+                            popup.hide();
+                        }
                         return;
                     }
                 }

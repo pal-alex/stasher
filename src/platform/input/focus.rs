@@ -9,18 +9,28 @@ pub(super) async fn restore(
     display: &Display,
     popup: u32,
     target: u32,
+    pinned: bool,
     current: impl Fn() -> bool,
 ) -> Option<()> {
+    // A pinned shortcut can originate in the form itself. Never follow
+    // a subsequent focus change, even between the form and the popup.
+    let origin = active(display)?;
+    if origin != popup && !(pinned && origin == target) {
+        return None;
+    }
     // Don't hand the remaining key releases to the destination or start
     // the focus timeout while the shortcut is still held.
     loop {
-        if !current() || active(display)? != popup || !has_focus(display, popup)? {
+        if !current() || active(display)? != origin || !has_focus(display, origin)? {
             return None;
         }
         if modifiers_released(display)? {
             break;
         }
         glib::timeout_future(POLL).await;
+    }
+    if origin == target {
+        return Some(());
     }
     let attrs = display
         .conn

@@ -30,7 +30,7 @@ pub(super) fn install(window: &gtk::ApplicationWindow, list: Rc<Results>, pin: g
             Key::Return | Key::KP_Enter if ctrl => selected(Action::Copy),
             Key::Return | Key::KP_Enter => selected(Action::Paste),
             Key::p | Key::P if ctrl && state.contains(ModifierType::SHIFT_MASK) => {
-                pin.set_active(!pin.is_active())
+                pin.emit_clicked()
             }
             Key::p | Key::P if ctrl => selected(Action::Pin),
             Key::Delete => selected(Action::Remove),
@@ -64,12 +64,7 @@ fn install_quick_paste(
     keys.connect_key_pressed(move |keys, key, code, state| {
         if key == Key::ISO_Level3_Shift {
             // Preserve AltGr text input when there is a separate Alt key.
-            let has_alt = [Key::Alt_L, Key::Alt_R].into_iter().any(|alt| {
-                display
-                    .map_keyval(alt)
-                    .is_some_and(|keys| keys.iter().any(|k| k.level() == 0))
-            });
-            remapped_alt.set(!has_alt);
+            remapped_alt.set(!crate::platform::has_alt(&display));
             return Propagation::Proceed;
         }
         if state.intersects(
