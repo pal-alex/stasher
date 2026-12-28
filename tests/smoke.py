@@ -172,6 +172,8 @@ print("Dragging by the search bar and footer OK")
 press("Down")
 press("Alt_L", "9")
 assert popup() and not entry.get_text(), "Missing shortcut must not paste the selection"
+press("Control_L", "Alt_L", "1")
+assert popup() and not entry.get_text(), "Ctrl+Alt+1 is not a quick paste command"
 press("Return")
 pump(0.5)
 assert entry.get_text() == "match1 — Привет", entry.get_text()
@@ -284,8 +286,8 @@ for group, (layout, symbol) in enumerate([("hr(us)", "đ"), ("ru(ruu)", "ї"), (
         if index == 0:
             xtest.fake_input(connection, X.KeyPress, alt)
             press_codes(digit)
-            pump(0.35)
-            assert not entry.get_text(), "Wait for AltGr release before pasting"
+            pump(1.1)  # Longer than the old post-dismissal timeout.
+            assert popup() and not entry.get_text(), "Keep the menu until AltGr is released"
             xtest.fake_input(connection, X.KeyRelease, alt)
             connection.sync()
         else:
@@ -303,6 +305,54 @@ press_codes(left_alt, digits[1])
 assert popup(), "Typing 6 should filter to a single row after reopening"
 press_codes(right_alt, digits[0])
 assert entry.get_text() == "item 6", entry.get_text()
+
+# A pending selection must not follow the user into a different window or
+# survive Escape, even when Alt is released after the destination regains focus.
+entry.set_text("")
+command("show")
+press("space")
+xtest.fake_input(connection, X.KeyPress, left_alt)
+press_codes(digits[0])
+press("Escape")
+xtest.fake_input(connection, X.KeyRelease, left_alt)
+connection.sync()
+pump(0.3)
+assert not popup() and not entry.get_text()
+
+command("show")
+xtest.fake_input(connection, X.KeyPress, right_alt)
+press_codes(digits[0])
+other = Gtk.Window(title="Unrelated destination")
+other_entry = Gtk.Entry()
+other.add(other_entry)
+other.show_all()
+pump()
+connection.set_input_focus(other.get_window().get_xid(), X.RevertToParent, X.CurrentTime)
+connection.sync()
+pump(0.3)
+assert other.is_active()
+xtest.fake_input(connection, X.KeyRelease, right_alt)
+connection.sync()
+pump(0.3)
+assert popup() and other.is_active() and not other_entry.get_text()
+other.destroy()
+command("hide")
+win.present()
+pump()
+assert not entry.get_text()
+
+command("show")
+xtest.fake_input(connection, X.KeyPress, left_alt)
+press_codes(digits[0])
+board.set_text("unrelated clipboard change", -1)
+pump()
+xtest.fake_input(connection, X.KeyRelease, left_alt)
+connection.sync()
+pump(0.3)
+assert popup() and not entry.get_text()
+press("Escape")
+assert board.wait_for_text() == "unrelated clipboard change"
+print("Pending paste cancelled by Escape, focus change and clipboard replacement OK")
 subprocess.run(["setxkbmap", "-layout", "us", "-option", ""], check=True)
 
 # Observe exactly what reaches a terminal, including any extra Ctrl+V.
@@ -339,7 +389,11 @@ for binding, expected in [
     press("Down")
     press("Return")
     pump(0.4)
-    assert not popup() and keys == expected, (binding, keys)
+    assert keys == expected, (binding, keys)
+    if not expected:
+        assert popup(), "An unavailable shortcut must not look like a successful paste"
+        press("Escape")
+    assert not popup()
     assert board.wait_for_text() == "shortcut"
 command("quit")
 print("Default, remapped and disabled GNOME Terminal paste shortcuts OK")

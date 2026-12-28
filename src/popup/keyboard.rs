@@ -68,13 +68,14 @@ fn install_quick_paste(
             remapped_alt.set(!has_alt);
             return Propagation::Proceed;
         }
+        if state.intersects(
+            ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK | ModifierType::SUPER_MASK,
+        ) {
+            return Propagation::Proceed;
+        }
         let digit = if state.contains(ModifierType::ALT_MASK) {
             key
-        } else if remapped_alt.get()
-            && !state.intersects(
-                ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK | ModifierType::SUPER_MASK,
-            )
-        {
+        } else if remapped_alt.get() {
             // Use the unmodified digit even when AltGr+1 produces ÷.
             display
                 .translate_key(code, ModifierType::empty(), keys.group() as i32)

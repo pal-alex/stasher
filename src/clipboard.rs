@@ -45,14 +45,16 @@ impl Clipboard {
         self.paused.set(paused);
     }
 
-    pub fn write(&self, clip: &Clip) -> Result<(), glib::BoolError> {
+    pub fn write(&self, clip: &Clip) -> Result<impl Fn() -> bool + 'static, glib::BoolError> {
         let provider = match clip {
             Clip::Text(text) => gdk::ContentProvider::for_value(&text.to_value()),
             Clip::Png(bytes) => {
                 gdk::ContentProvider::for_bytes("image/png", &glib::Bytes::from(bytes.as_slice()))
             }
         };
-        self.board.set_content(Some(&provider))
+        self.board.set_content(Some(&provider))?;
+        let board = self.board.clone();
+        Ok(move || board.content().as_ref() == Some(&provider))
     }
 }
 

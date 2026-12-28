@@ -27,6 +27,7 @@ pub struct Popup {
     window: ApplicationWindow,
     search: gtk::Text,
     results: Rc<Results>,
+    footer: gtk::Stack,
     watcher: RefCell<Option<glib::SourceId>>,
 }
 
@@ -73,7 +74,8 @@ impl Popup {
         body.append(&top);
         let results = Results::new(count, handle.clone());
         body.append(&results.viewport);
-        body.append(&drag_handle(&footer()));
+        let footer = footer();
+        body.append(&drag_handle(&footer));
         window.set_child(Some(&body));
 
         let list = results.clone();
@@ -91,12 +93,24 @@ impl Popup {
             window,
             search,
             results,
+            footer,
             watcher: RefCell::new(None),
         }
     }
 
     pub fn visible(&self) -> bool {
         self.window.is_visible()
+    }
+
+    pub fn prepare_paste(&self) -> Option<gtk::gdk::Surface> {
+        // Escape must cancel a pending paste even if a preview was open.
+        self.results.preview.close();
+        self.footer.set_visible_child_name("shortcuts");
+        self.window.surface()
+    }
+
+    pub fn paste_unavailable(&self) {
+        self.footer.set_visible_child_name("manual");
     }
 
     pub fn show(&self, entries: Vec<Entry>) {
@@ -139,6 +153,7 @@ impl Popup {
     }
 
     pub fn refresh(&self, entries: Vec<Entry>) {
+        self.footer.set_visible_child_name("shortcuts");
         self.results.replace(entries, &self.search.text());
     }
 }
@@ -149,9 +164,10 @@ fn drag_handle(bar: &impl IsA<gtk::Widget>) -> gtk::WindowHandle {
     handle
 }
 
-fn footer() -> gtk::Box {
+fn footer() -> gtk::Stack {
+    let stack = gtk::Stack::new();
+    stack.add_css_class("footer");
     let bar = gtk::Box::new(Orientation::Horizontal, 18);
-    bar.add_css_class("footer");
     for hint in ["↵  Paste", "Space  Preview", "Ctrl+P  Pin", "Esc  Close"] {
         let label = gtk::Label::new(Some(hint));
         if hint.starts_with("Esc") {
@@ -160,5 +176,8 @@ fn footer() -> gtk::Box {
         }
         bar.append(&label);
     }
-    bar
+    stack.add_named(&bar, Some("shortcuts"));
+    let manual = gtk::Label::new(Some("Copied. Press Esc to close and paste manually."));
+    stack.add_named(&manual, Some("manual"));
+    stack
 }

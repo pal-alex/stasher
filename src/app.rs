@@ -7,7 +7,7 @@ use crate::{
     tray, Control,
 };
 use gtk::{gdk, glib, prelude::*};
-use std::{fs, os::unix::fs::DirBuilderExt};
+use std::{fs, os::unix::fs::DirBuilderExt, rc::Rc};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -39,8 +39,9 @@ pub fn start(
     let mut session = Session {
         history,
         clipboard,
-        popup,
+        popup: Rc::new(popup),
         target: None,
+        pending: None,
     };
     let hold = app.hold();
     let weak = app.downgrade();
@@ -71,13 +72,20 @@ pub enum Event {
 struct Session {
     history: History,
     clipboard: Clipboard,
-    popup: Popup,
+    popup: Rc<Popup>,
     target: Option<PasteTarget>,
+    pending: Option<glib::JoinHandle<()>>,
 }
 
 impl Session {
     fn handle(&mut self, event: Event) -> Result<()> {
         use Control::*;
+        // A dismissed or replaced selection must never paste on a later key release.
+        if !matches!(event, Event::Control(Pause(_))) {
+            if let Some(pending) = self.pending.take() {
+                pending.abort();
+            }
+        }
         match event {
             Event::Control(Toggle) if self.popup.visible() => self.popup.hide(),
             Event::Control(Show | Toggle) => {
@@ -88,6 +96,7 @@ impl Session {
             }
             Event::Control(Hide) | Event::Select(Action::Dismiss) => self.popup.hide(),
             Event::Control(Pause(paused)) => self.clipboard.pause(paused),
+            Event::Select(_) if !self.popup.visible() => (),
             Event::Select(Action::Paste(id)) => self.use_entry(id, true)?,
             Event::Select(Action::Copy(id)) => self.use_entry(id, false)?,
             Event::Control(Quit) => unreachable!(),
@@ -101,12 +110,23 @@ impl Session {
 
     fn use_entry(&mut self, id: crate::history::EntryId, paste: bool) -> Result<()> {
         let clip = self.history.content(id)?;
-        self.clipboard.write(&clip)?;
-        self.popup.hide();
+        let current = self.clipboard.write(&clip)?;
         if paste {
-            if let Some(target) = self.target.take() {
-                target.paste_after_hide();
-            }
+            let popup = self.popup.clone();
+            let target = self.target;
+            self.pending = Some(glib::spawn_future_local(async move {
+                if let (Some(target), Some(surface)) = (target, popup.prepare_paste()) {
+                    if target.paste(surface, &current).await.is_some() {
+                        popup.hide();
+                        return;
+                    }
+                }
+                if current() {
+                    popup.paste_unavailable();
+                }
+            }));
+        } else {
+            self.popup.hide();
         }
         self.history.record(&clip)?;
         Ok(())

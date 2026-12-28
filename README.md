@@ -40,6 +40,8 @@ If Stasher covers the input field, drag the empty search bar or the bottom short
 
 If your keyboard layout assigns both Alt keys to AltGr, use either one with the number keys 1–9 for quick paste. When a separate Alt key is available, AltGr keeps typing special characters in the search field.
 
+Release Alt to finish pasting. Stasher keeps the menu open until it can send the paste shortcut to the original window. If automatic paste is unavailable, the bottom strip shows a manual paste hint. Press Esc to close the menu and paste from the clipboard yourself.
+
 The list marks line breaks with **↵** and shows the total line count for multiline entries. The preview and pasted text keep the original line breaks.
 
 Hover over a row to see a pointing hand and reveal pin and delete buttons. After about half a second, Stasher previews images, multiline text and single lines of 36 characters or more. Press **Space** to preview any selected entry.

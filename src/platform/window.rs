@@ -48,24 +48,32 @@ fn place(id: u32, w: i32, h: i32) -> Option<()> {
     let y = fit(py, top, height, h);
     conn.configure_window(id, &ConfigureWindowAux::new().x(x).y(y))
         .ok()?;
-    let message = |name: &[u8], data: [u32; 5]| {
-        let event = ClientMessageEvent::new(32, id, display.atom(name)?, data);
-        conn.send_event(
-            false,
-            root,
-            EventMask::SUBSTRUCTURE_NOTIFY | EventMask::SUBSTRUCTURE_REDIRECT,
-            event,
-        )
-        .ok()?;
-        Some(())
-    };
     message(
+        &display,
+        id,
         b"_NET_MOVERESIZE_WINDOW",
         [0x2300, x as u32, y as u32, 0, 0],
     )?;
-    message(b"_NET_ACTIVE_WINDOW", [2, 0, 0, 0, 0])?;
-    conn.get_input_focus().ok()?.reply().ok()?;
-    Some(())
+    activate(&display, id)
+}
+
+pub(super) fn activate(display: &Display, id: u32) -> Option<()> {
+    message(display, id, b"_NET_ACTIVE_WINDOW", [2, 0, 0, 0, 0])
+}
+
+fn message(display: &Display, id: u32, name: &[u8], data: [u32; 5]) -> Option<()> {
+    let event = ClientMessageEvent::new(32, id, display.atom(name)?, data);
+    display
+        .conn
+        .send_event(
+            false,
+            display.root,
+            EventMask::SUBSTRUCTURE_NOTIFY | EventMask::SUBSTRUCTURE_REDIRECT,
+            event,
+        )
+        .ok()?
+        .check()
+        .ok()
 }
 
 fn fit(pointer: i32, start: i16, span: u16, size: i32) -> i32 {

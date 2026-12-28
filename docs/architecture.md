@@ -41,7 +41,7 @@ In these signatures, `&self` borrows the owner and `&mut self` borrows it exclus
 
 **Search.** The popup takes a snapshot on open. Filtering updates the existing rows in memory. An invalid quick-paste number does nothing. Mouse and keyboard dispatch the same actions by entry ID. Both the list and the preview release their payloads on dismissal. Opening a large image-heavy history still costs memory because the snapshot contains full PNGs.
 
-**Paste.** The session remembers the target before the popup opens. Choosing an item writes the clipboard first, then hides the popup. The platform adapter waits briefly for the target to regain focus and for modifiers to be released. If that fails, the clipboard remains available for manual paste. History records the explicit user action once.
+**Paste.** The session remembers the target before the popup opens. A valid selection writes the clipboard and records the explicit user action once. Copy closes the menu immediately. For paste, the platform adapter waits for modifiers to be released while the menu still has focus. It requests activation of the original window and checks both the active window and keyboard focus before sending the shortcut. The menu closes after X11 accepts the key events. X11 cannot confirm that the receiving application used the clipboard. Dismissing or replacing a pending selection cancels it. If automatic paste is unavailable, the menu stays open with a manual paste hint.
 
 ## Extension points
 
